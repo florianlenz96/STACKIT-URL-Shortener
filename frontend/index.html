@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL Shortener</title>
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <script src="https://unpkg.com/htmx-ext-json-enc@2.0.1/json-enc.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.1);
+      padding: 2rem;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+      color: #111;
+    }
+
+    p.subtitle {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 1.5rem;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      padding: 0.6rem 0.8rem;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="url"]:focus { border-color: #0070f3; }
+
+    button {
+      padding: 0.6rem 1.2rem;
+      background: #0070f3;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+
+    button:hover { background: #0058cc; }
+
+    #result {
+      margin-top: 1.25rem;
+    }
+
+    .result-box {
+      background: #f0f7ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .result-box p { font-size: 0.85rem; color: #555; margin-bottom: 0.4rem; }
+
+    .result-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .result-row a {
+      flex: 1;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #0070f3;
+      text-decoration: none;
+      word-break: break-all;
+    }
+
+    .result-row a:hover { text-decoration: underline; }
+
+    .copy-btn {
+      padding: 0.4rem 0.8rem;
+      background: #e5e7eb;
+      color: #111;
+      font-size: 0.85rem;
+    }
+
+    .copy-btn:hover { background: #d1d5db; }
+
+    .error-box {
+      background: #fff0f0;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 1rem;
+      color: #b91c1c;
+      font-size: 0.9rem;
+    }
+
+    .htmx-indicator { display: none; }
+    .htmx-request .htmx-indicator { display: inline; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>URL Shortener</h1>
+    <p class="subtitle">Paste a long URL and get a short link instantly.</p>
+
+    <form
+      hx-post="/api/shorten"
+      hx-target="#result"
+      hx-swap="innerHTML"
+      hx-ext="json-enc"
+    >
+      <div class="input-row">
+        <input
+          type="url"
+          name="url"
+          placeholder="https://example.com/very/long/url"
+          required
+          autocomplete="off"
+        />
+        <button type="submit">
+          <span class="htmx-indicator">…</span>
+          <span>Shorten</span>
+        </button>
+      </div>
+    </form>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    // HTMX response handler — render result or error
+    // Uses DOM construction (not innerHTML) to avoid XSS from server-provided values
+    document.body.addEventListener('htmx:afterRequest', function (evt) {
+      if (evt.detail.target.id !== 'result') return;
+      const xhr = evt.detail.xhr;
+      const resultDiv = document.getElementById('result');
+      resultDiv.innerHTML = '';
+
+      try {
+        const data = JSON.parse(xhr.responseText);
+
+        if (xhr.status === 200 && data.shortUrl) {
+          const box = document.createElement('div');
+          box.className = 'result-box';
+
+          const label = document.createElement('p');
+          label.textContent = 'Your short link:';
+
+          const row = document.createElement('div');
+          row.className = 'result-row';
+
+          const link = document.createElement('a');
+          link.href = data.shortUrl;
+          link.textContent = data.shortUrl;
+          link.target = '_blank';
+          link.rel = 'noopener';
+
+          const btn = document.createElement('button');
+          btn.className = 'copy-btn';
+          btn.textContent = 'Copy';
+          btn.addEventListener('click', function () {
+            navigator.clipboard.writeText(data.shortUrl).then(() => {
+              btn.textContent = 'Copied!';
+              setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+            });
+          });
+
+          row.appendChild(link);
+          row.appendChild(btn);
+          box.appendChild(label);
+          box.appendChild(row);
+          resultDiv.appendChild(box);
+        } else {
+          const errBox = document.createElement('div');
+          errBox.className = 'error-box';
+          errBox.textContent = (data && data.error) ? data.error : 'Something went wrong.';
+          resultDiv.appendChild(errBox);
+        }
+      } catch {
+        const errBox = document.createElement('div');
+        errBox.className = 'error-box';
+        errBox.textContent = 'Unexpected response from server.';
+        resultDiv.appendChild(errBox);
+      }
+    });
+  </script>
+</body>
+</html>
